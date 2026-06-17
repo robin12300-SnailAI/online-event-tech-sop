@@ -1,0 +1,1130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>线上活动技术配置与执行流程 · 蜗牛AI</title>
+<meta name="description" content="Zoom 线上活动：主持人权限、静音、背景、异常处理 一站式 SOP" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --ink:        #0a0a0a;
+    --ink-2:      #1a1a1a;
+    --ink-3:      #2c2c2a;
+    --mute:       #5f5e5a;
+    --mute-2:     #888780;
+    --line:       #d3d1c7;
+    --line-soft:  #e8e6df;
+    --paper:      #f5f3ec;
+    --paper-2:    #f1efe8;
+    --white:      #ffffff;
+    --acc:        #185fa5;     /* 主色 — 钢蓝 */
+    --acc-2:      #378add;
+    --acc-soft:   #e6f1fb;
+    --warn:       #993C1D;     /* 异常红 */
+    --warn-soft:  #FAECE7;
+    --ok:         #0F6E56;     /* 成功绿 */
+    --ok-soft:    #E1F5EE;
+    --amber:      #BA7517;
+    --amber-soft: #FAEEDA;
+    --purple:     #534AB7;
+    --purple-soft:#EEEDFE;
+    --shadow-sm:  0 1px 0 rgba(10,10,10,.04);
+    --shadow-md:  0 6px 24px -10px rgba(10,10,10,.18);
+    --r-sm: 6px;
+    --r-md: 10px;
+    --r-lg: 16px;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  html{ scroll-behavior:smooth; }
+  body{
+    font-family:'Inter','PingFang SC','Hiragino Sans GB',system-ui,sans-serif;
+    color:var(--ink);
+    background:var(--white);
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+    line-height:1.55;
+    font-size:15px;
+  }
+  a{ color:inherit; text-decoration:none; }
+  ::selection{ background:var(--ink); color:var(--white); }
+
+  /* ── LAYOUT ───────────────────────────────────── */
+  .wrap{ max-width:1180px; margin:0 auto; padding:0 28px; }
+  @media (max-width:720px){ .wrap{ padding:0 18px; } }
+
+  /* ── TOP BAR ──────────────────────────────────── */
+  .topbar{
+    position:sticky; top:0; z-index:50;
+    background:rgba(255,255,255,.86);
+    backdrop-filter:saturate(160%) blur(10px);
+    -webkit-backdrop-filter:saturate(160%) blur(10px);
+    border-bottom:1px solid var(--line-soft);
+  }
+  .topbar .row{
+    display:flex; align-items:center; justify-content:space-between;
+    height:56px;
+  }
+  .brand{
+    display:flex; align-items:center; gap:10px;
+    font-weight:600; letter-spacing:-.01em; font-size:14px;
+  }
+  .brand .dot{
+    width:22px; height:22px; border-radius:6px;
+    background:var(--ink);
+    display:grid; place-items:center;
+    color:var(--white);
+    font-family:'JetBrains Mono',monospace;
+    font-size:12px; font-weight:500;
+  }
+  nav.menu{
+    display:flex; gap:2px;
+    font-size:13px; color:var(--mute);
+  }
+  nav.menu a{
+    padding:6px 10px; border-radius:6px;
+    transition:background .15s ease, color .15s ease;
+  }
+  nav.menu a:hover{ background:var(--paper-2); color:var(--ink); }
+  nav.menu a.active{ color:var(--ink); background:var(--paper-2); }
+  @media (max-width:780px){ nav.menu{ display:none; } }
+
+  .meta{
+    display:flex; align-items:center; gap:14px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:12px; color:var(--mute);
+  }
+  .meta .pill{
+    display:inline-flex; align-items:center; gap:6px;
+    padding:3px 8px; border:1px solid var(--line);
+    border-radius:999px; color:var(--ink-2);
+    background:var(--white);
+  }
+  .meta .pulse{
+    width:6px; height:6px; border-radius:50%;
+    background:var(--ok);
+    box-shadow:0 0 0 0 rgba(15,110,86,.5);
+    animation:pulse 2s infinite;
+  }
+  @keyframes pulse{
+    0%  { box-shadow:0 0 0 0 rgba(15,110,86,.5); }
+    70% { box-shadow:0 0 0 6px rgba(15,110,86,0); }
+    100%{ box-shadow:0 0 0 0 rgba(15,110,86,0); }
+  }
+
+  /* ── HERO ─────────────────────────────────────── */
+  .hero{
+    position:relative;
+    padding:96px 0 64px;
+    border-bottom:1px solid var(--line-soft);
+    overflow:hidden;
+  }
+  .hero::before{
+    content:""; position:absolute; inset:0;
+    background-image:
+      linear-gradient(to right, rgba(10,10,10,.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(10,10,10,.05) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 75%);
+    -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 75%);
+    pointer-events:none;
+  }
+  .hero .kicker{
+    display:inline-flex; align-items:center; gap:8px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:12px; color:var(--mute);
+    padding:5px 10px;
+    border:1px solid var(--line);
+    border-radius:999px;
+    background:rgba(255,255,255,.7);
+    margin-bottom:24px;
+  }
+  .hero .kicker .tag{
+    color:var(--ink);
+    border-left:1px solid var(--line);
+    padding-left:8px;
+  }
+  .hero h1{
+    font-family:'Newsreader','Songti SC','Source Han Serif',serif;
+    font-weight:500;
+    font-size:clamp(40px,6.4vw,76px);
+    line-height:1.04;
+    letter-spacing:-.02em;
+    margin:0 0 22px;
+    color:var(--ink);
+  }
+  .hero h1 em{
+    font-style:italic; color:var(--acc);
+    font-feature-settings:"ss01" 1;
+  }
+  .hero p.lede{
+    font-size:18px; color:var(--mute);
+    max-width:640px;
+    margin:0 0 36px;
+    line-height:1.6;
+  }
+  .hero .actions{
+    display:flex; gap:10px; flex-wrap:wrap;
+  }
+  .btn{
+    display:inline-flex; align-items:center; gap:8px;
+    padding:11px 18px;
+    border-radius:8px;
+    font-size:14px; font-weight:500;
+    border:1px solid var(--ink);
+    cursor:pointer;
+    transition:all .18s cubic-bezier(.2,.7,.2,1);
+  }
+  .btn.primary{ background:var(--ink); color:var(--white); }
+  .btn.primary:hover{ background:#000; transform:translateY(-1px); box-shadow:var(--shadow-md); }
+  .btn.ghost{ background:transparent; color:var(--ink); }
+  .btn.ghost:hover{ background:var(--paper-2); }
+
+  .stats{
+    display:grid; grid-template-columns:repeat(4,1fr);
+    gap:0;
+    margin-top:64px;
+    border-top:1px solid var(--line);
+    border-bottom:1px solid var(--line);
+  }
+  .stat{
+    padding:22px 20px;
+    border-right:1px solid var(--line-soft);
+  }
+  .stat:last-child{ border-right:0; }
+  .stat .n{
+    font-family:'Newsreader',serif;
+    font-size:40px; line-height:1;
+    letter-spacing:-.02em;
+    color:var(--ink);
+    font-weight:500;
+  }
+  .stat .l{
+    font-size:12px; color:var(--mute);
+    margin-top:6px;
+    font-family:'JetBrains Mono',monospace;
+  }
+  @media (max-width:720px){
+    .stats{ grid-template-columns:repeat(2,1fr); }
+    .stat:nth-child(2){ border-right:0; }
+    .stat:nth-child(1), .stat:nth-child(2){ border-bottom:1px solid var(--line-soft); }
+  }
+
+  /* ── SECTION ──────────────────────────────────── */
+  section.block{ padding:96px 0; border-bottom:1px solid var(--line-soft); }
+  section.block:last-of-type{ border-bottom:0; }
+  .sec-head{
+    display:grid; grid-template-columns:120px 1fr;
+    gap:32px; margin-bottom:56px;
+  }
+  @media (max-width:780px){
+    .sec-head{ grid-template-columns:1fr; gap:14px; margin-bottom:36px; }
+  }
+  .sec-no{
+    font-family:'JetBrains Mono',monospace;
+    font-size:13px; color:var(--mute);
+    padding-top:8px;
+  }
+  .sec-no b{ color:var(--ink); font-weight:500; }
+  .sec-title h2{
+    font-family:'Newsreader',serif;
+    font-weight:500;
+    font-size:clamp(30px,3.6vw,44px);
+    line-height:1.1;
+    letter-spacing:-.02em;
+    margin:0 0 12px;
+  }
+  .sec-title h2 em{ font-style:italic; color:var(--acc); }
+  .sec-title .sub{
+    font-size:15px; color:var(--mute);
+    max-width:640px; line-height:1.6;
+  }
+
+  /* ── CARD GRID ───────────────────────────────── */
+  .cards{
+    display:grid; grid-template-columns:repeat(2,1fr);
+    gap:20px;
+  }
+  @media (max-width:780px){ .cards{ grid-template-columns:1fr; } }
+  .card{
+    background:var(--white);
+    border:1px solid var(--line);
+    border-radius:var(--r-lg);
+    padding:28px 28px 24px;
+    position:relative;
+    transition:all .2s cubic-bezier(.2,.7,.2,1);
+  }
+  .card:hover{
+    border-color:var(--ink-2);
+    transform:translateY(-2px);
+    box-shadow:var(--shadow-md);
+  }
+  .card .badge{
+    position:absolute; top:20px; right:20px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px;
+    color:var(--mute);
+    padding:3px 7px;
+    border:1px solid var(--line);
+    border-radius:4px;
+  }
+  .card h3{
+    font-size:18px; font-weight:500;
+    margin:0 0 8px;
+    display:flex; align-items:center; gap:10px;
+  }
+  .card h3 .ix{
+    font-family:'JetBrains Mono',monospace;
+    font-size:13px;
+    color:var(--mute);
+    border-right:1px solid var(--line);
+    padding-right:10px;
+    font-weight:400;
+  }
+  .card p{
+    margin:0 0 18px;
+    color:var(--ink-3); font-size:14.5px;
+    line-height:1.65;
+  }
+  .card ul{
+    margin:0; padding:0; list-style:none;
+    border-top:1px dashed var(--line);
+    padding-top:14px;
+  }
+  .card li{
+    display:flex; gap:10px;
+    font-size:13.5px; color:var(--ink-2);
+    padding:7px 0;
+    line-height:1.5;
+  }
+  .card li::before{
+    content:""; flex:0 0 6px;
+    width:6px; height:6px; border-radius:50%;
+    background:var(--ink);
+    margin-top:9px;
+  }
+  .card.var-blue::before{ content:""; }
+  .card.var-purple{ background:var(--purple-soft); border-color:#CECBF6; }
+  .card.var-purple h3{ color:#3C3489; }
+  .card.var-purple .badge{ color:#534AB7; border-color:#CECBF6; }
+  .card.var-warn{ background:var(--warn-soft); border-color:#F5C4B3; }
+  .card.var-warn h3{ color:#712B13; }
+  .card.var-warn .badge{ color:#993C1D; border-color:#F5C4B3; }
+  .card.var-ok{ background:var(--ok-soft); border-color:#9FE1CB; }
+  .card.var-ok h3{ color:#085041; }
+  .card.var-ok .badge{ color:#0F6E56; border-color:#9FE1CB; }
+  .card.var-amber{ background:var(--amber-soft); border-color:#FAC775; }
+  .card.var-amber h3{ color:#633806; }
+  .card.var-amber .badge{ color:#854F0B; border-color:#FAC775; }
+
+  /* ── STEP LIST ───────────────────────────────── */
+  .steps{
+    display:grid; gap:1px;
+    background:var(--line-soft);
+    border:1px solid var(--line);
+    border-radius:var(--r-lg);
+    overflow:hidden;
+  }
+  .step{
+    display:grid; grid-template-columns:80px 1fr 1.2fr;
+    background:var(--white);
+    transition:background .2s;
+  }
+  .step:hover{ background:var(--paper); }
+  .step > div{ padding:24px 22px; }
+  .step .num{
+    font-family:'Newsreader',serif;
+    font-size:32px; font-weight:500;
+    color:var(--ink);
+    line-height:1; letter-spacing:-.02em;
+    border-right:1px dashed var(--line);
+  }
+  .step h4{
+    font-size:15px; font-weight:500; margin:0 0 6px;
+  }
+  .step p{
+    font-size:13.5px; color:var(--mute);
+    margin:0; line-height:1.55;
+  }
+  .step .how{
+    font-family:'JetBrains Mono',monospace;
+    font-size:12.5px; color:var(--ink-2);
+    line-height:1.55;
+  }
+  .step .how .key{
+    color:var(--mute); margin-right:6px;
+  }
+  @media (max-width:780px){
+    .step{ grid-template-columns:60px 1fr; }
+    .step .how{ grid-column:1/-1; border-top:1px dashed var(--line); padding-top:14px; }
+  }
+
+  /* ── DECISION TREE ───────────────────────────── */
+  .flow{
+    display:grid; gap:24px;
+  }
+  .flow-row{
+    display:grid; grid-template-columns:1fr auto 1fr;
+    gap:18px; align-items:stretch;
+  }
+  @media (max-width:780px){ .flow-row{ grid-template-columns:1fr; } }
+  .node{
+    background:var(--white);
+    border:1px solid var(--line);
+    border-radius:var(--r-md);
+    padding:18px 20px;
+  }
+  .node.q{ background:var(--paper); }
+  .node.a{ background:var(--ok-soft); border-color:#9FE1CB; }
+  .node.b{ background:var(--warn-soft); border-color:#F5C4B3; }
+  .node .lab{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px; text-transform:uppercase;
+    color:var(--mute);
+    letter-spacing:.08em;
+    margin-bottom:8px;
+  }
+  .node.q .lab{ color:var(--ink-2); }
+  .node.a .lab{ color:#0F6E56; }
+  .node.b .lab{ color:#993C1D; }
+  .node .txt{
+    font-size:14.5px; line-height:1.5; color:var(--ink);
+    font-weight:500;
+  }
+  .arrow{
+    align-self:center; color:var(--mute-2);
+    font-family:'JetBrains Mono',monospace; font-size:12px;
+  }
+  .arrow::before{ content:"→"; font-size:20px; color:var(--ink); }
+  @media (max-width:780px){ .arrow::before{ content:"↓"; } }
+
+  /* ── TABLE (Timeline) ────────────────────────── */
+  .timeline{
+    border:1px solid var(--line);
+    border-radius:var(--r-lg);
+    overflow:hidden;
+  }
+  .trow{
+    display:grid;
+    grid-template-columns:140px 120px 1fr 200px;
+    font-size:14px;
+    background:var(--white);
+    border-bottom:1px solid var(--line-soft);
+  }
+  .trow:last-child{ border-bottom:0; }
+  .trow.head{
+    background:var(--paper);
+    font-family:'JetBrains Mono',monospace;
+    font-size:12px;
+    color:var(--mute);
+  }
+  .trow > div{ padding:16px 20px; }
+  .trow > div + div{ border-left:1px solid var(--line-soft); }
+  .trow .who{ font-weight:500; }
+  .trow .who small{ display:block; color:var(--mute); font-weight:400; font-size:12px; margin-top:2px; }
+  .trow .what strong{ font-weight:500; }
+  .trow .when{ font-family:'JetBrains Mono',monospace; color:var(--mute); font-size:12.5px; }
+  .trow .st{
+    display:inline-flex; align-items:center; gap:6px;
+    font-size:12px; color:var(--mute);
+  }
+  .trow .st::before{
+    content:""; width:6px; height:6px; border-radius:50%;
+    background:var(--mute-2);
+  }
+  .trow .st.ok::before{ background:var(--ok); }
+  .trow .st.warn::before{ background:var(--amber); }
+  .trow .st.crit::before{ background:var(--warn); }
+  @media (max-width:780px){
+    .trow{ grid-template-columns:1fr 1fr; }
+    .trow > div + div{ border-left:0; border-top:1px dashed var(--line-soft); }
+    .trow .what, .trow .when{ grid-column:1/-1; }
+  }
+
+  /* ── KPI / METRIC BAR ────────────────────────── */
+  .kpi-grid{
+    display:grid; grid-template-columns:repeat(4,1fr);
+    gap:0;
+    border:1px solid var(--line);
+    border-radius:var(--r-lg);
+    overflow:hidden;
+  }
+  @media (max-width:780px){ .kpi-grid{ grid-template-columns:repeat(2,1fr); } }
+  .kpi{
+    padding:24px 22px;
+    border-right:1px solid var(--line-soft);
+  }
+  .kpi:last-child{ border-right:0; }
+  @media (max-width:780px){
+    .kpi:nth-child(2n){ border-right:0; }
+    .kpi:nth-child(-n+2){ border-bottom:1px solid var(--line-soft); }
+  }
+  .kpi .label{
+    font-size:12px; color:var(--mute);
+    font-family:'JetBrains Mono',monospace;
+    text-transform:uppercase; letter-spacing:.06em;
+    margin-bottom:10px;
+  }
+  .kpi .val{
+    font-family:'Newsreader',serif;
+    font-size:34px; line-height:1; letter-spacing:-.02em;
+    font-weight:500;
+  }
+  .kpi .val small{
+    font-size:14px; color:var(--mute); font-weight:400; font-family:'Inter',sans-serif;
+    margin-left:4px;
+  }
+  .kpi .delta{
+    margin-top:8px; font-size:12.5px; color:var(--mute);
+  }
+  .kpi .delta b{ color:var(--ok); font-weight:500; }
+  .kpi.c-blue .val{ color:var(--acc); }
+  .kpi.c-purple .val{ color:var(--purple); }
+  .kpi.c-amber .val{ color:var(--amber); }
+  .kpi.c-warn .val{ color:var(--warn); }
+
+  /* ── CHECKLIST ───────────────────────────────── */
+  .checklist{
+    display:grid; gap:1px;
+    background:var(--line-soft);
+    border:1px solid var(--line);
+    border-radius:var(--r-lg);
+    overflow:hidden;
+  }
+  .chk{
+    display:grid; grid-template-columns:40px 200px 1fr;
+    background:var(--white);
+    align-items:start;
+    padding:16px 18px;
+  }
+  .chk .box{
+    width:20px; height:20px;
+    border:1.5px solid var(--ink-2);
+    border-radius:5px;
+    margin-top:1px;
+    display:grid; place-items:center;
+    flex-shrink:0;
+  }
+  .chk .box::after{ content:""; width:10px; height:6px;
+    border-left:2px solid var(--ink);
+    border-bottom:2px solid var(--ink);
+    transform:rotate(-45deg) translate(1px,-1px);
+    opacity:0;
+  }
+  .chk.done .box{ background:var(--ink); border-color:var(--ink); }
+  .chk.done .box::after{ border-color:var(--white); opacity:1; }
+  .chk .where{
+    font-family:'JetBrains Mono',monospace;
+    font-size:12.5px; color:var(--mute);
+  }
+  .chk .what b{ font-weight:500; }
+  .chk .what small{
+    display:block; color:var(--mute); font-size:12.5px; margin-top:3px;
+    line-height:1.5;
+  }
+  @media (max-width:780px){
+    .chk{ grid-template-columns:30px 1fr; }
+    .chk .where{ grid-column:2; margin-top:6px; }
+  }
+
+  /* ── QUOTE / NOTE ────────────────────────────── */
+  .note{
+    background:var(--paper);
+    border:1px solid var(--line);
+    border-left:3px solid var(--ink);
+    border-radius:0 var(--r-md) var(--r-md) 0;
+    padding:22px 26px;
+    font-size:14.5px;
+    color:var(--ink-2);
+    line-height:1.65;
+  }
+  .note b{ color:var(--ink); }
+  .note.warn{ border-left-color:var(--warn); background:var(--warn-soft); }
+  .note.warn b{ color:#712B13; }
+
+  /* ── FOOTER ──────────────────────────────────── */
+  footer{
+    border-top:1px solid var(--line);
+    padding:56px 0 48px;
+    background:var(--paper);
+  }
+  footer .grid{
+    display:grid; grid-template-columns:1.4fr 1fr 1fr 1fr;
+    gap:40px;
+  }
+  @media (max-width:780px){ footer .grid{ grid-template-columns:1fr 1fr; gap:30px; } }
+  footer h5{
+    font-size:12px; text-transform:uppercase;
+    letter-spacing:.08em; color:var(--mute);
+    font-weight:500; margin:0 0 14px;
+    font-family:'JetBrains Mono',monospace;
+  }
+  footer ul{ list-style:none; padding:0; margin:0; }
+  footer li{ font-size:13.5px; padding:5px 0; color:var(--ink-2); }
+  footer li a:hover{ color:var(--acc); }
+  footer .legal{
+    display:flex; justify-content:space-between; align-items:center;
+    margin-top:48px; padding-top:24px;
+    border-top:1px solid var(--line);
+    font-size:12.5px; color:var(--mute);
+    font-family:'JetBrains Mono',monospace;
+  }
+  @media (max-width:780px){
+    footer .legal{ flex-direction:column; gap:10px; }
+  }
+
+  /* ── ANIMATION HELPERS ───────────────────────── */
+  .reveal{ opacity:0; transform:translateY(8px); transition:opacity .6s ease, transform .6s cubic-bezier(.2,.7,.2,1); }
+  .reveal.in{ opacity:1; transform:none; }
+</style>
+</head>
+<body>
+
+<!-- ════════════════ TOP BAR ════════════════ -->
+<header class="topbar">
+  <div class="wrap row">
+    <a href="#" class="brand">
+      <span class="dot">S</span>
+      <span>蜗牛AI · Ops</span>
+    </a>
+    <nav class="menu">
+      <a href="#overview" class="active">概览</a>
+      <a href="#hosts">主持人</a>
+      <a href="#mute">静音</a>
+      <a href="#bg">背景</a>
+      <a href="#extras">其他</a>
+      <a href="#flow">异常流</a>
+    </nav>
+    <div class="meta">
+      <span class="pill"><span class="pulse"></span> SOP · v1.0</span>
+      <span>2026.06.17</span>
+    </div>
+  </div>
+</header>
+
+<!-- ════════════════ HERO ════════════════ -->
+<section class="hero">
+  <div class="wrap">
+    <span class="kicker">
+      ZOOM · ONLINE EVENT · SOP
+      <span class="tag">issue / 2026.06.17</span>
+    </span>
+    <h1>线上活动技术<em>配置</em><br/>与执行<em>流程</em></h1>
+    <p class="lede">
+      主持人权限 · 静音策略 · 虚拟背景 · 异常处理 ——
+      一份从活动编号 20 号到 23 号的完整运行手册。
+      用于每一次「蜗牛AI」线上活动从预热到收官的标准化执行。
+    </p>
+    <div class="actions">
+      <a href="#flow" class="btn primary">查看执行流程 →</a>
+      <a href="#checklist" class="btn ghost">逐项 Checklist</a>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="n">04</div>
+        <div class="l">配置模块 / modules</div>
+      </div>
+      <div class="stat">
+        <div class="n">02</div>
+        <div class="l">活动编号 / issues</div>
+      </div>
+      <div class="stat">
+        <div class="n">08</div>
+        <div class="l">执行步骤 / steps</div>
+      </div>
+      <div class="stat">
+        <div class="n">100%</div>
+        <div class="l">权限交接 / handoff</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════ 01 OVERVIEW ════════════════ -->
+<section class="block" id="overview">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-no"><b>00 / 概览</b></div>
+      <div class="sec-title">
+        <h2>这份手册<em>解决</em>什么问题</h2>
+        <p class="sub">
+          针对 Zoom 线上活动最常踩的四个雷区 —— 主持人权限混乱、参会者随意开麦、虚拟背景异常、账号登录错位 ——
+          给出一套「按步骤执行即可」的标准化方案。
+        </p>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi c-blue">
+        <div class="label">活动编号 · 23 号</div>
+        <div class="val">Michael<small>→ 吴清</small></div>
+        <div class="delta">主持人权限 <b>转交 1 次</b></div>
+      </div>
+      <div class="kpi c-purple">
+        <div class="label">活动编号 · 20 号</div>
+        <div class="val">纯<small>收听</small></div>
+        <div class="delta">仅打字交流 / 关闭语音</div>
+      </div>
+      <div class="kpi c-warn">
+        <div class="label">未解决</div>
+        <div class="val">01<small>项</small></div>
+        <div class="delta"><b>音频异常</b> · 待排查</div>
+      </div>
+      <div class="kpi c-amber">
+        <div class="label">配置模块</div>
+        <div class="val">04<small>类</small></div>
+        <div class="delta">权限 / 静音 / 背景 / 其他</div>
+      </div>
+    </div>
+
+    <div style="height:32px"></div>
+
+    <div class="note">
+      <b>一句话原则 ——</b> 各自使用<b>个人账号</b>登录、由原主持人把权限转交给活动负责人；
+      进入会议后<b>先静音、再开背景</b>；遇到异常，从<b>后台</b>操作而不是退出重进。
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════ 01 HOSTS ════════════════ -->
+<section class="block" id="hosts">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-no"><b>01 / 主持人权限</b></div>
+      <div class="sec-title">
+        <h2>先讲<em>清楚</em>，谁负责</h2>
+        <p class="sub">
+          活动开始前，先把「哪个编号、谁登录、谁转交」写在纸上 —— 90% 的现场混乱都源自权限归属不清。
+        </p>
+      </div>
+    </div>
+
+    <div class="cards">
+      <div class="card var-blue">
+        <span class="badge">case · 23</span>
+        <h3><span class="ix">23 号</span> 权限转交流程</h3>
+        <p>
+          Michael 用自己账号登录后，<b>把主持人权限转交给吴清</b>。
+          转交后所有后台设置、参会者管理都由吴清负责。
+        </p>
+        <ul>
+          <li>原主持人 Michael 用个人账号登录 Zoom</li>
+          <li>进入会议后 → 「主持人」菜单 → 「将主持人角色转给」</li>
+          <li>选择吴清 → 二次确认 → 完成</li>
+          <li>吴清接手后，<b>关闭 Michael 的主持人权限</b></li>
+        </ul>
+      </div>
+
+      <div class="card var-purple">
+        <span class="badge">case · 20</span>
+        <h3><span class="ix">20 号</span> 纯收听模式</h3>
+        <p>
+          20 号活动定位为「只听不打」 —— 参会者<b>仅能作为听众打字交流</b>，
+          不参与发言，不通过 Zoom 实时传输语音。
+        </p>
+        <ul>
+          <li>主持人设置中关闭「允许参会者解除静音」</li>
+          <li>默认全员入会静音（mute on entry）</li>
+          <li>聊天功能保持开启，仅作打字互动</li>
+          <li>关闭「参会者开启视频」权限</li>
+        </ul>
+      </div>
+    </div>
+
+    <div style="height:24px"></div>
+
+    <div class="note warn">
+      <b>⚠ 坑点 ——</b> 23 号活动曾出现<b>Robin 账号登录逻辑混乱</b>。
+      最终确认：<b>各自使用个人账号登录</b>，再通过权限转交机制切换主持人。
+      严禁「一个人用别人账号」代为操作。
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════ 02 MUTE ════════════════ -->
+<section class="block" id="mute">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-no"><b>02 / 静音管理</b></div>
+      <div class="sec-title">
+        <h2>分两步：<em>先关麦克风</em>，<em>再禁解静音</em></h2>
+        <p class="sub">
+          单步静音还不够 —— 必须配合「禁止自我解除」才能确保会议全程秩序。
+        </p>
+      </div>
+    </div>
+
+    <div class="steps">
+      <div class="step">
+        <div class="num">01</div>
+        <div>
+          <h4>启用「全员入会静音」</h4>
+          <p>会议设置 → 勾选「所有人加入会议时静音」</p>
+        </div>
+        <div class="how">
+          <span class="key">PATH</span>Settings · Audio · Mute participants upon entry
+        </div>
+      </div>
+      <div class="step">
+        <div class="num">02</div>
+        <div>
+          <h4>关闭「自我解除静音」</h4>
+          <p>权限管控 → 取消「允许参会者自我解除静音」</p>
+        </div>
+        <div class="how">
+          <span class="key">PATH</span>In Meeting (Basic) · Allow participants to unmute themselves ✕
+        </div>
+      </div>
+      <div class="step">
+        <div class="num">03</div>
+        <div>
+          <h4>主持人保留单独解麦权限</h4>
+          <p>遇到需要发言的嘉宾，主持人单独解除其静音</p>
+        </div>
+        <div class="how">
+          <span class="key">KEY</span>Participants · ⋯ · Ask to Unmute / Unmute
+        </div>
+      </div>
+      <div class="step">
+        <div class="num">04</div>
+        <div>
+          <h4>异常：参会者听不到声音</h4>
+          <p>逐一排查音频设备与网络连接（详见「异常流」）</p>
+        </div>
+        <div class="how">
+          <span class="key">CHECK</span>Mic · Speaker · Network · App version
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════ 03 BACKGROUND ════════════════ -->
+<section class="block" id="bg">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-no"><b>03 / 背景与视频</b></div>
+      <div class="sec-title">
+        <h2>虚拟背景<em>异常</em>的恢复姿势</h2>
+        <p class="sub">
+          虚拟背景显示异常时，正确的处理路径是<b>从后台改设置</b>，而不是让参会者自己重进。
+        </p>
+      </div>
+    </div>
+
+    <div class="cards">
+      <div class="card var-ok">
+        <span class="badge">fix · A</span>
+        <h3><span class="ix">01</span> 从后台改回「无」背景</h3>
+        <p>
+          进入会议后 → 点击自己的<b>视频预览</b> → 选择「无（None）」背景。
+          这一步在后台完成，避免提示参会者重连。
+        </p>
+        <ul>
+          <li>点击视频窗口的「^」箭头</li>
+          <li>选择「Choose Virtual Background」</li>
+          <li>切换为「None」并应用</li>
+          <li>确认视频画面恢复正常</li>
+        </ul>
+      </div>
+
+      <div class="card var-amber">
+        <span class="badge">fix · B</span>
+        <h3><span class="ix">02</span> 账号登录规范</h3>
+        <p>
+          Robin 需使用<b>个人账号</b>登录会议，避免账号混用。
+          登录后通过修改<b>显示名称</b>完成身份标识。
+        </p>
+        <ul>
+          <li>每个人用自己的 Zoom 账号</li>
+          <li>不替他人登录、不共享账号</li>
+          <li>进入会议后把显示名改为「姓名 · 角色」</li>
+          <li>例如：「Robin · 主持人」「吴清 · 联合主持」</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════ 04 EXTRAS ════════════════ -->
+<section class="block" id="extras">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-no"><b>04 / 其他配置</b></div>
+      <div class="sec-title">
+        <h2>等待室 · 异常响应 · <em>分步实施</em></h2>
+        <p class="sub">
+          主线之外，还有三件事值得提前确认 —— 等待室是否启用、异常响应是否到位、未解问题是否跟踪。
+        </p>
+      </div>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <span class="badge">item</span>
+        <h3><span class="ix">A</span> 等待室（Waiting Room）</h3>
+        <p>Waiting Room 被提及但<b>启用流程未详细说明</b>，需要进一步明确。</p>
+        <ul>
+          <li>Settings → In Meeting (Security) → Waiting Room → 启用</li>
+          <li>配置允许进入的<b>白名单</b>（可选）</li>
+          <li>主持人从「参会者」面板逐个放行</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <span class="badge">item</span>
+        <h3><span class="ix">B</span> 异常响应机制</h3>
+        <p>需建立<b>技术异常响应机制</b>，及时处理账号登录失败、静音功能异常等突发情况。</p>
+        <ul>
+          <li>主备两名主持人（避免单点失败）</li>
+          <li>主持人手机端常驻，作为热备</li>
+          <li>准备一份「5 分钟恢复清单」贴在手边</li>
+        </ul>
+      </div>
+
+      <div class="card var-warn">
+        <span class="badge">gap</span>
+        <h3><span class="ix">C</span> 未完全理解的部分</h3>
+        <p>文档中提及的若干操作细节<b>未完全说明</b>，需要后续会议明确。</p>
+        <ul>
+          <li>静音管理中「关闭自我解除」的具体操作步骤</li>
+          <li>背景设置后的<b>账号权限验证</b>流程</li>
+          <li>音频异常（参会者听不到声音）的根因</li>
+        </ul>
+      </div>
+
+      <div class="card var-blue">
+        <span class="badge">order</span>
+        <h3><span class="ix">D</span> 推荐配置顺序</h3>
+        <p>分三步走，按顺序配置能避免 80% 的回滚。</p>
+        <ul>
+          <li><b>Step 1</b> · 主持人权限转交与登录逻辑</li>
+          <li><b>Step 2</b> · 静音管理（全员静音 + 禁解静音）</li>
+          <li><b>Step 3</b> · 虚拟背景与显示名称校准</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════ 05 FLOW / 异常处理流 ════════════════ -->
+<section class="block" id="flow">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-no"><b>05 / 异常流</b></div>
+      <div class="sec-title">
+        <h2>出问题时，<em>怎么救</em></h2>
+        <p class="sub">
+          把三个最常发生的故障做成决策树 —— 主持人照着走，最快 90 秒恢复。
+        </p>
+      </div>
+    </div>
+
+    <div class="flow">
+
+      <div class="flow-row">
+        <div class="node b">
+          <div class="lab">Fault A · 虚拟背景异常</div>
+          <div class="txt">参会者视频画面卡顿、绿屏、背景错位</div>
+        </div>
+        <div class="arrow"></div>
+        <div class="node a">
+          <div class="lab">Action</div>
+          <div class="txt">主持人后台 → 该参会者视频设置 → 改为「无」背景</div>
+        </div>
+      </div>
+
+      <div class="flow-row">
+        <div class="node b">
+          <div class="lab">Fault B · 账号混用</div>
+          <div class="txt">一个人登了别人的账号，导致权限链路混乱</div>
+        </div>
+        <div class="arrow"></div>
+        <div class="node a">
+          <div class="lab">Action</div>
+          <div class="txt">立即退出 → 各自用个人账号登录 → 重新转交主持人</div>
+        </div>
+      </div>
+
+      <div class="flow-row">
+        <div class="node b">
+          <div class="lab">Fault C · 参会者听不到声音</div>
+          <div class="txt">个别参会者反馈「无音频」</div>
+        </div>
+        <div class="arrow"></div>
+        <div class="node a">
+          <div class="lab">Action</div>
+          <div class="txt">检查设备扬声器 → 切换音频通道 → 重启客户端；未解即转人工支持</div>
+        </div>
+      </div>
+
+      <div class="flow-row">
+        <div class="node b">
+          <div class="lab">Fault D · 主持人掉线</div>
+          <div class="txt">主主持人意外退出</div>
+        </div>
+        <div class="arrow"></div>
+        <div class="node a">
+          <div class="lab">Action</div>
+          <div class="txt">备位主持人手机端加入 → 联系 Zoom 重新认领主持人权限</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════ 06 CHECKLIST ════════════════ -->
+<section class="block" id="checklist">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="sec-no"><b>06 / Checklist</b></div>
+      <div class="sec-title">
+        <h2>活动开始前的<em>逐项确认</em></h2>
+        <p class="sub">
+          打印出来贴在主持人显示器边缘 —— 每一项都过一遍，活动质量就有底。
+        </p>
+      </div>
+    </div>
+
+    <div class="checklist">
+      <div class="chk done">
+        <div class="box"></div>
+        <div class="where">Pre · 权限</div>
+        <div class="what">
+          <b>确认活动编号对应的负责人</b>
+          <small>23 号 → 吴清 / 20 号 → 纯收听模式</small>
+        </div>
+      </div>
+      <div class="chk done">
+        <div class="box"></div>
+        <div class="where">Pre · 登录</div>
+        <div class="what">
+          <b>所有人均使用个人账号登录</b>
+          <small>严禁账号混用 / 代他人登录</small>
+        </div>
+      </div>
+      <div class="chk done">
+        <div class="box"></div>
+        <div class="where">Pre · 转交</div>
+        <div class="what">
+          <b>原主持人将权限转交给活动负责人</b>
+          <small>转交后关闭原主持人的管理权限</small>
+        </div>
+      </div>
+      <div class="chk done">
+        <div class="box"></div>
+        <div class="where">Mute · 全员</div>
+        <div class="what">
+          <b>开启「所有人加入会议时静音」</b>
+          <small>Settings → Audio → Mute upon entry</small>
+        </div>
+      </div>
+      <div class="chk done">
+        <div class="box"></div>
+        <div class="where">Mute · 权限</div>
+        <div class="what">
+          <b>关闭「自我解除静音」</b>
+          <small>In Meeting (Basic) → 取消勾选</small>
+        </div>
+      </div>
+      <div class="chk done">
+        <div class="box"></div>
+        <div class="where">BG · 检查</div>
+        <div class="what">
+          <b>虚拟背景显示验证</b>
+          <small>异常时从后台改为「无」</small>
+        </div>
+      </div>
+      <div class="chk done">
+        <div class="box"></div>
+        <div class="where">Name · 身份</div>
+        <div class="what">
+          <b>显示名称改为「姓名 · 角色」</b>
+          <small>例：吴清 · 联合主持</small>
+        </div>
+      </div>
+      <div class="chk">
+        <div class="box"></div>
+        <div class="where">Wait · 启用</div>
+        <div class="what">
+          <b>等待室功能确认是否启用</b>
+          <small>具体启用流程待下次复盘明确</small>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════ FOOTER ════════════════ -->
+<footer>
+  <div class="wrap">
+    <div class="grid">
+      <div>
+        <h5>手册信息</h5>
+        <ul>
+          <li>蜗牛AI · Ops SOP v1.0</li>
+          <li>2026.06.17 发布</li>
+          <li>基于 20 / 23 号活动复盘</li>
+        </ul>
+      </div>
+      <div>
+        <h5>模块</h5>
+        <ul>
+          <li><a href="#hosts">01 · 主持人</a></li>
+          <li><a href="#mute">02 · 静音</a></li>
+          <li><a href="#bg">03 · 背景</a></li>
+          <li><a href="#extras">04 · 其他</a></li>
+        </ul>
+      </div>
+      <div>
+        <h5>附录</h5>
+        <ul>
+          <li><a href="#flow">异常处理流</a></li>
+          <li><a href="#checklist">逐项 Checklist</a></li>
+          <li>未完全理解部分 →</li>
+        </ul>
+      </div>
+      <div>
+        <h5>联系人</h5>
+        <ul>
+          <li>活动负责人 · 吴清</li>
+          <li>原主持人 · Michael</li>
+          <li>账号管理 · Robin</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="legal">
+      <span>© 2026 蜗牛AI · Operations Playbook</span>
+      <span>page generated · 2026.06.17 · 17:07 AEST</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // Reveal-on-scroll (subtle)
+  const io = new IntersectionObserver(entries=>{
+    entries.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } });
+  }, { threshold:.08 });
+  document.querySelectorAll('.card, .step, .node, .kpi, .note, .chk').forEach(el=>{
+    el.classList.add('reveal'); io.observe(el);
+  });
+
+  // Active nav highlight
+  const navLinks = document.querySelectorAll('nav.menu a');
+  const sections = [...navLinks].map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  window.addEventListener('scroll', ()=>{
+    const y = window.scrollY + 100;
+    let cur = sections[0];
+    sections.forEach(s => { if (s.offsetTop <= y) cur = s; });
+    navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + cur.id));
+  }, { passive: true });
+</script>
+
+</body>
+</html>
